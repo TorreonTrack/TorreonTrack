@@ -106,7 +106,7 @@ if page == "Home":
             SELECT customer_id, -SUM(amount) FROM payment GROUP BY customer_id
           ) z GROUP BY z.customer_id
         ) x ON x.customer_id=c.customer_id
-        WHERE c.is_active=TRUE AND COALESCE(x.balance,0)>0
+        WHERE COALESCE(x.balance,0)>0
         ORDER BY "Balance" DESC
     """)
     st.dataframe(tabs, use_container_width=True, hide_index=True)
@@ -197,6 +197,7 @@ elif page == "Stock Lookup":
 # PRODUCTS & STOCK
 elif page == "Products & Stock":
     st.subheader("Add merchandise")
+    st.caption("Record the first delivery in Restocking to add stock and set the average cost.")
     categories = query("SELECT category_id, category_name FROM category ORDER BY category_name")
     with st.form("add_product"):
         name = st.text_input("Product name")
@@ -207,17 +208,15 @@ elif page == "Products & Stock":
             cat_map, cat_name = {}, None
             st.warning("Add a category first.")
         price = st.number_input("Selling price (PHP)", min_value=0.01, value=1.0)
-        opening_stock = st.number_input("Opening stock", min_value=0.0, value=0.0)
         reorder = st.number_input("Reorder level", min_value=0.0, value=0.0)
-        cost = st.number_input("Opening unit cost (PHP)", min_value=0.0, value=0.0)
         submitted = st.form_submit_button("Save product")
     if submitted:
         if not name.strip() or not categories:
             st.error("Enter a product name and make sure a category exists.")
         else:
-            execute("""INSERT INTO product(product_name,category_id,price,stock,reorder_level,average_cost)
-                       VALUES (%s,%s,%s,%s,%s,%s)""",
-                    (name.strip(), cat_map[cat_name], price, opening_stock, reorder, cost))
+            execute("""INSERT INTO product(product_name,category_id,price,reorder_level)
+                       VALUES (%s,%s,%s,%s)""",
+                    (name.strip(), cat_map[cat_name], price, reorder))
             st.success("Product added.")
             st.rerun()
 
@@ -307,20 +306,27 @@ elif page == "Customers & Tabs":
     with st.form("new_customer"):
         display_name = st.text_input("Customer name or nickname")
         contact_no = st.text_input("Contact number (optional)")
-        tab_limit = st.number_input("Approved tab limit (PHP)", min_value=0.0, value=0.0)
+        tab_limit = 0
+        if is_manager():
+            tab_limit = st.number_input("Approved tab limit (PHP)", min_value=0.0, value=0.0)
+        else:
+            st.caption("The customer starts with a PHP 0.00 tab limit until a manager approves a limit.")
         add_customer = st.form_submit_button("Register customer")
     if add_customer:
         if display_name.strip():
             execute("INSERT INTO customer(display_name,contact_no,tab_limit) VALUES (%s,%s,%s)",
-                    (display_name.strip(), contact_no.strip() or None, tab_limit))
+                    (display_name.strip(), contact_no.strip() or None, tab_limit if is_manager() else 0))
             st.success("Customer registered.")
             st.rerun()
         else:
             st.error("Customer name is required.")
 
-    customers = query("SELECT customer_id,display_name,tab_limit FROM customer WHERE is_active=TRUE ORDER BY display_name")
+    customers = query("SELECT customer_id,display_name,tab_limit,is_active FROM customer ORDER BY display_name,customer_id")
     if customers:
-        cmap = {f"{c['display_name']} (#{c['customer_id']})": c for c in customers}
+        cmap = {
+            f"{c['display_name']} (#{c['customer_id']})" + ("" if c["is_active"] else " — Inactive"): c
+            for c in customers
+        }
         selected = st.selectbox("Find customer / nickname", list(cmap))
         customer = cmap[selected]
         balance = customer_balance(customer["customer_id"])
@@ -329,14 +335,20 @@ elif page == "Customers & Tabs":
         a.metric("Current balance", money(balance))
         b.metric("Approved limit", money(customer["tab_limit"]))
         c.metric("Available tab", money(available))
-        if is_manager():
-            with st.form("edit_limit"):
+        if is_manager() and customer["is_active"]:
+            with st.form(f"edit_limit_{customer['customer_id']}"):
                 limit = st.number_input("Edit approved limit (PHP)", min_value=0.0, value=float(customer["tab_limit"]))
                 update_limit = st.form_submit_button("Update approved limit")
             if update_limit:
-                execute("UPDATE customer SET tab_limit=%s WHERE customer_id=%s", (limit,customer["customer_id"]))
+                execute("UPDATE customer SET tab_limit=%s WHERE customer_id=%s AND is_active=TRUE", (limit,customer["customer_id"]))
                 st.success("Approved limit updated.")
                 st.rerun()
+            with st.expander("Deactivate customer"):
+                st.write("Deactivation blocks future tab sales. Purchase history and outstanding payments remain available.")
+                if st.button("Confirm customer deactivation", key=f"deactivate_{customer['customer_id']}"):
+                    execute("UPDATE customer SET is_active=FALSE WHERE customer_id=%s AND is_active=TRUE",
+                            (customer["customer_id"],))
+                    st.rerun()
         st.subheader("Purchases and payments")
         history = load_df("""
             SELECT s.sale_datetime AS "Date", 'Tab purchase' AS "Transaction",
@@ -353,7 +365,7 @@ elif page == "Customers & Tabs":
         """, (customer["customer_id"],customer["customer_id"]))
         st.dataframe(history, use_container_width=True, hide_index=True)
         st.subheader("Payment received")
-        with st.form("record_payment"):
+        with st.form(f"record_payment_{customer['customer_id']}"):
             amount = st.number_input("Payment amount (PHP)", min_value=0.01, value=1.0)
             save_payment = st.form_submit_button("Record payment")
         if save_payment:
@@ -387,12 +399,36 @@ elif page == "Reports":
         FROM sale s JOIN sale_item si ON si.sale_id=s.sale_id
         WHERE s.sale_datetime::date BETWEEN %s AND %s
     """, (start,end))[0]
-    profit = Decimal(totals["sales"]) - Decimal(totals["costs"])
+    collections = load_df("""
+        SELECT p.payment_date AS "Date", c.display_name AS "Customer",
+               p.amount AS "Amount"
+        FROM payment p JOIN customer c ON c.customer_id=p.customer_id
+        WHERE p.payment_date::date BETWEEN %s AND %s
+        ORDER BY p.payment_date DESC, p.payment_id DESC
+    """, (start,end))
+    uncosted_sales = load_df("""
+        SELECT s.sale_id AS "Sale #", s.sale_datetime AS "Date", p.product_name AS "Product",
+               si.quantity AS "Quantity", si.quantity*si.unit_price AS "Sales"
+        FROM sale s JOIN sale_item si ON si.sale_id=s.sale_id
+        JOIN product p ON p.product_id=si.product_id
+        WHERE s.sale_datetime::date BETWEEN %s AND %s AND si.unit_cost_at_sale=0
+        ORDER BY s.sale_datetime DESC, s.sale_id DESC, p.product_name
+    """, (start,end))
+    uncosted_revenue = uncosted_sales["Sales"].sum() if not uncosted_sales.empty else Decimal(0)
+    profit = Decimal(totals["sales"]) - uncosted_revenue - Decimal(totals["costs"])
     a,b,c = st.columns(3)
     a.metric("Sales", money(totals["sales"]))
     b.metric("Assigned costs", money(totals["costs"]))
     c.metric("Estimated gross profit", money(profit))
+    if not uncosted_sales.empty:
+        st.warning(f"Gross profit excludes {money(uncosted_revenue)} in sales with a missing unit cost.")
+        with st.expander("Sales with missing unit cost"):
+            st.dataframe(uncosted_sales, use_container_width=True, hide_index=True)
     st.caption(f"Cash sales: {money(totals['cash'])} | Tab sales: {money(totals['credit'])}")
+    st.subheader("Tab collections")
+    st.metric("Tab payments received", money(collections["Amount"].sum() if not collections.empty else 0))
+    if not collections.empty:
+        st.dataframe(collections, use_container_width=True, hide_index=True)
     st.subheader("Daily merchandise sales")
     daily = load_df("""
         SELECT s.sale_datetime::date AS "Date",
