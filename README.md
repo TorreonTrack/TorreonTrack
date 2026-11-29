@@ -10,11 +10,20 @@ This is a starter implementation of the system described in the Torreon Store pr
 - Stock Lookup
 - Products & Stock: categories, add/edit/deactivate products
 - Restocking: suppliers, deliveries and weighted-average inventory cost
-- Customers & Tabs: customer registration, approved limits, balance/history and payments
-- Reports: date range, daily sales, best-selling products and estimated merchandise gross profit
+- Customers & Tabs: customer registration, manager-approved limits, customer deactivation, balance/history and payments
+- Reports: date range, separate tab collections, daily sales, best-selling products and estimated merchandise gross profit
 - User Accounts: manager can create household accounts
 
 The app intentionally does **not** process device charging, e-load or GCash transactions, online orders, payroll, delivery or barcode scanning, matching the stated initial project scope.
+
+## Business rules for the project paper
+
+- **BR7 / AverageCost.** New products start with zero stock and an AverageCost of zero. The first delivery sets AverageCost to the delivery unit cost. Later deliveries update it using the weighted average of the stock on hand and the received stock. Reports identify sale lines with a zero recorded cost and exclude their revenue from estimated gross profit.
+- **BR13 / Table 2.** A customer registered by a Cashier starts with a zero tab limit. An Owner or Manager may approve the initial limit or update it on an active customer.
+- **BR17.** An Owner or Manager can deactivate a customer. Inactive customers are excluded from new tab sales. Their purchases and payments remain in the records, and outstanding balances can still be paid.
+- **BR18.** Reports show tab collections by payment date for the selected range, separately from merchandise sales totals.
+
+Existing installations can replace `app.py` with this version. The database schema is compatible with this update.
 
 ## Requirements
 
