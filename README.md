@@ -2,14 +2,7 @@
 
 A Streamlit and PostgreSQL application for Torreon Store sales, stock, customer tabs and merchandise reports. Device charging, e-load, GCash, payroll, online orders and barcode scanning are outside scope.
 
-## Group and paper (complete before submission)
-
-The supplied repository did not include member names or actual contributions. Replace the following placeholders with verified information; add a row for every member.
-
-
-
-Current project paper: [TorreonTrack research paper](https://docs.google.com/document/d/1zb5MbtQXzgnmJRvyOGjjS0NTiXObUJy62A-KOvrBwwI/edit?usp=sharing). Each member should review and commit their own actual work from their own GitHub account. Do not manufacture attribution or commits.
-
+Current project paper: [TorreonTrack research paper](https://docs.google.com/document/d/1zb5MbtQXzgnmJRvyOGjjS0NTiXObUJy62A-KOvrBwwI/edit?usp=sharing).
 ## Access rules — proposed Table 2 wording
 
 | Function | Owner | Manager | Cashier |
