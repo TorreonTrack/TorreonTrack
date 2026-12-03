@@ -1,28 +1,20 @@
-"""Run once after creating the database and schema: python setup_admin.py"""
+"""Run once after database setup: python setup_admin.py."""
 from getpass import getpass
-from db import get_conn, hash_password
+from db import execute, hash_password, friendly_error, MIN_PASSWORD
 
-username = input("New manager username: ").strip()
-full_name = input("Full name: ").strip()
-password = getpass("Password: ")
-confirm = getpass("Confirm password: ")
+def main():
+    username = input('New Owner username: ').strip()
+    full_name = input('Full name: ').strip()
+    password = getpass(f'Password (at least {MIN_PASSWORD} characters): ')
+    confirm = getpass('Confirm password: ')
+    if not username or not full_name or not password:
+        raise SystemExit('All fields are required.')
+    if password != confirm:
+        raise SystemExit('Passwords do not match.')
+    try:
+        execute("INSERT INTO app_user(full_name,username,password_hash,role,must_change_password) VALUES (%s,%s,%s,'Owner',false)",(full_name,username,hash_password(password)))
+    except Exception as e:
+        raise SystemExit(friendly_error(e)) from None
+    print('Owner account created successfully.')
 
-if not username or not full_name or not password:
-    raise SystemExit("All fields are required.")
-if password != confirm:
-    raise SystemExit("Passwords do not match.")
-
-conn = get_conn()
-try:
-    with conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                """INSERT INTO app_user(full_name, username, password_hash, role)
-                   VALUES (%s,%s,%s,'Owner')""",
-                (full_name, username, hash_password(password))
-            )
-    print("Owner account created successfully.")
-except Exception as e:
-    print("Could not create account:", e)
-finally:
-    conn.close()
+if __name__ == '__main__': main()
