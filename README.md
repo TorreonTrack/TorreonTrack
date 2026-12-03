@@ -15,7 +15,7 @@ Current project paper: [TorreonTrack research paper](https://docs.google.com/doc
 | Create Manager accounts, deactivate non-Owner accounts | Yes | No | No |
 | Change own password | Yes | Yes | Yes |
 
-Cashier-created customers start with zero approved limit. Update the actual paper's Table 2 to match this proposal; the linked paper has not been reviewed for consistency.
+Cashier-created customers start with zero approved limit. 
 
 ## Setup
 
