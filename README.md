@@ -1,91 +1,76 @@
 # TorreonTrack – Sales, Inventory and Credit Management System
 
-This is a starter implementation of the system described in the Torreon Store project document.
+A Streamlit and PostgreSQL application for Torreon Store sales, stock, customer tabs and merchandise reports. Device charging, e-load, GCash, payroll, online orders and barcode scanning are outside scope.
 
-## Included modules
+## Group and paper (complete before submission)
 
-- Login with individual accounts and roles (Owner, Manager, Cashier)
-- Store overview: daily cash sales, tab sales, collections, low stock and outstanding tabs
-- New Sale: cash or customer tab, stock validation, cash change calculation
-- Stock Lookup
-- Products & Stock: categories, add/edit/deactivate products
-- Restocking: suppliers, deliveries and weighted-average inventory cost
-- Customers & Tabs: customer registration, manager-approved limits, customer deactivation, balance/history and payments
-- Reports: date range, separate tab collections, daily sales, best-selling products and estimated merchandise gross profit
-- User Accounts: manager can create household accounts
+The supplied repository did not include member names or actual contributions. Replace the following placeholders with verified information; add a row for every member.
 
-The app intentionally does **not** process device charging, e-load or GCash transactions, online orders, payroll, delivery or barcode scanning, matching the stated initial project scope.
 
-## Business rules for the project paper
 
-- **BR7 / AverageCost.** New products start with zero stock and an AverageCost of zero. The first delivery sets AverageCost to the delivery unit cost. Later deliveries update it using the weighted average of the stock on hand and the received stock. Reports identify sale lines with a zero recorded cost and exclude their revenue from estimated gross profit.
-- **BR13 / Table 2.** A customer registered by a Cashier starts with a zero tab limit. An Owner or Manager may approve the initial limit or update it on an active customer.
-- **BR17.** An Owner or Manager can deactivate a customer. Inactive customers are excluded from new tab sales. Their purchases and payments remain in the records, and outstanding balances can still be paid.
-- **BR18.** Reports show tab collections by payment date for the selected range, separately from merchandise sales totals.
+Current project paper: [TorreonTrack research paper](https://docs.google.com/document/d/1zb5MbtQXzgnmJRvyOGjjS0NTiXObUJy62A-KOvrBwwI/edit?usp=sharing). Each member should review and commit their own actual work from their own GitHub account. Do not manufacture attribution or commits.
 
-Existing installations can replace `app.py` with this version. The database schema is compatible with this update.
+## Access rules — proposed Table 2 wording
 
-## Requirements
+| Function | Owner | Manager | Cashier |
+|---|---|---|---|
+| Home product availability and customer balances | Yes | Yes | Yes |
+| Home sales and collection totals, Reports | Yes | Yes | No |
+| Sales, stock lookup, customer registration and payments | Yes | Yes | Yes |
+| Approve tab limits, manage products and suppliers, restock, void sales, correct deliveries | Yes | Yes | No |
+| Create Cashier accounts | Yes | Yes | No |
+| Create Manager accounts, deactivate non-Owner accounts | Yes | No | No |
+| Change own password | Yes | Yes | Yes |
 
-1. Install Python 3.10 or newer.
-2. Install PostgreSQL and create a database named `torreontrack`.
-3. Copy `.env.example` to `.env` and enter your PostgreSQL username and password.
-4. Open a terminal in this project folder.
+Cashier-created customers start with zero approved limit. Update the actual paper's Table 2 to match this proposal; the linked paper has not been reviewed for consistency.
 
-## Database setup
+## Setup
 
-Run the schema against your database:
-
-```bash
-psql -U postgres -d torreontrack -f schema.sql
-```
-
-If your database name is `torreontrack`, use:
-
-```bash
-psql -U postgres -d torreontrack -f schema.sql
-```
-
-On Windows, you can also open pgAdmin, select the `torreontrack` database, open Query Tool, and execute the contents of `schema.sql`.
-
-## Install and create the first account
+Install Python 3.10+ and PostgreSQL. Create an empty database named `torreontrack`, copy `.env.example` to `.env`, and fill in your local database credentials. Never commit `.env`.
 
 ```bash
 python -m venv venv
 ```
 
-Windows:
-
-```bash
-venv\Scripts\activate
-```
-
-macOS/Linux:
-
-```bash
-source venv/bin/activate
-```
-
-Install packages:
+Activate with `venv\Scripts\activate` (Windows) or `source venv/bin/activate` (macOS/Linux), then:
 
 ```bash
 pip install -r requirements.txt
-```
-
-Create the first Owner account:
-
-```bash
+psql -U postgres -d torreontrack -v ON_ERROR_STOP=1 -f schema.sql
 python setup_admin.py
-```
-
-The script asks for the owner's name, username and password. No default password is built into the project.
-
-## Run the system
-
-```bash
 streamlit run app.py
 ```
 
-Streamlit will show a local address, usually `http://localhost:8501`.
+Alternatively run `schema.sql` in pgAdmin Query Tool on the selected database. The app opens at http://localhost:8501. The Owner chooses a permanent password of at least eight characters.
 
+## Upgrade an existing database
 
+Back up the database first, stop all app instances, then run `psql -U postgres -d torreontrack -v ON_ERROR_STOP=1 -f migration.sql` (or execute the file in pgAdmin). Do not drop tables. If case-insensitive duplicate categories already exist, the migration rolls back: review them, reassign product references to the chosen canonical category and remove duplicates before retrying. Existing accounts are required to change their passwords once. Existing products with fractional stock, reorder levels or historical transactions are classified as Measure; review this classification in Products & Stock. Existing timestamps are timezone-naive; verify whether old records were stored in UTC or Manila before changing them. New sessions use Asia/Manila; no automatic historical timestamp conversion is performed.
+
+## Demo data
+
+Use a separate empty demo database, configure `.env`, run schema and Owner setup, then run `python seed_demo.py`. It adds sample categories, supplier, counted/measured products, deliveries, active/inactive customers, cash and credit sales across two days, low stock and a payment. The script refuses nonempty business tables; if interrupted, recreate the demo database rather than rerunning on partial data.
+
+## Business rules and decisions
+
+- Stock enters through deliveries (BR7). Weighted-average costs are rounded to two decimals at each receipt. A delivery correction records the original and each revision, recalculates stock and historical sale costs, and rejects corrections that would cause negative historical stock. Quantity zero reverses a delivery line.
+- Credit sales and payments lock the customer row and use the live balance (BR14/BR15). Lower limits are allowed with a warning and zero available tab. A stale cart price is rejected rather than silently changing the amount due.
+- Voided sales remain recorded with actor/time, are excluded from balances and reports, and restore stock at the original sale cost. A credit sale cannot be voided if doing so would leave payments exceeding purchases; payment reconciliation/refunds are not implemented. Cash voids do not process physical refunds automatically.
+- Inactive products cannot be sold or restocked; they can be reactivated. Inactive customers can still pay outstanding balances (BR17).
+- Reports separate tab collections from merchandise sales (BR18). Gross profit excludes sales without recorded costs and is not net profit.
+- Five failed login attempts trigger a five-minute account-name lockout, persisted in PostgreSQL. Temporary passwords must be replaced before access. Owner accounts cannot be deactivated through the UI to avoid losing administrative access.
+
+## Files
+
+| File | Purpose |
+|---|---|
+| `app.py` | Streamlit pages, role navigation, forms and display formatting. |
+| `db.py` | Database connection, authentication, transactions and business rules. |
+| `schema.sql` | Fresh database schema, including the new tables and columns. |
+| `migration.sql` | Upgrade an existing database without deleting transaction history. |
+| `setup_admin.py` | Create the initial Owner account. |
+| `seed_demo.py` | Generate sample demo business records. |
+| `requirements.txt` | Python dependencies. |
+| `.env.example` | Example local database configuration. |
+| `.gitignore` | Excludes credentials, environments and generated files. |
+| `TESTING.md` | Acceptance checks and verification limits. |
