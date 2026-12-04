@@ -157,20 +157,38 @@ def record_delivery(user_id,supplier_id,items):
             cur.execute('UPDATE product SET stock=%s,average_cost=%s WHERE product_id=%s',(stock+q,avg,pid))
         return did
 
-def void_sale(user_id,sale_id):
+def void_sale(user_id, sale_id):
+    """Void a completed sale atomically; retain its original lines and audit data."""
     with transaction() as cur:
-        actor(cur,user_id,('Owner','Manager'))
-        cur.execute('SELECT customer_id,voided_at FROM sale WHERE sale_id=%s FOR UPDATE',(sale_id,)); row=cur.fetchone()
-        if not row or row[1]: raise RuleError('Sale is already voided or missing.')
-        cid=row[0]
-        if cid:
-            cur.execute('SELECT customer_id FROM customer WHERE customer_id=%s FOR UPDATE',(cid,))
-            cur.execute('SELECT SUM(quantity*unit_price) FROM sale_item WHERE sale_id=%s',(sale_id,))
-            if customer_balance(cid,cur)<cur.fetchone()[0]: raise RuleError('Cannot void a sale that would leave payments exceeding purchases. Reconcile payments first.')
-        cur.execute('SELECT product_id,quantity,unit_cost_at_sale FROM sale_item WHERE sale_id=%s ORDER BY product_id',(sale_id,))
-        for pid,q,c in cur.fetchall():
-            cur.execute('UPDATE product SET average_cost=(stock*average_cost+%s*%s)/(stock+%s),stock=stock+%s WHERE product_id=%s',(q,c,q,q,pid))
-        cur.execute('UPDATE sale SET voided_at=clock_timestamp(),voided_by=%s WHERE sale_id=%s',(user_id,sale_id))
+        actor(cur, user_id, ('Owner', 'Manager'))
+        cur.execute('SELECT customer_id, payment_type, voided_at FROM sale WHERE sale_id=%s FOR UPDATE', (sale_id,))
+        row = cur.fetchone()
+        if not row or row[2] is not None:
+            raise RuleError('Sale is already voided or missing.')
+        cid, method, _ = row
+        if method == 'Credit':
+            cur.execute('SELECT customer_id FROM customer WHERE customer_id=%s FOR UPDATE', (cid,))
+            if not cur.fetchone():
+                raise RuleError('Customer not found.')
+            cur.execute('SELECT COALESCE(SUM(quantity*unit_price),0) FROM sale_item WHERE sale_id=%s', (sale_id,))
+            sale_total = cur.fetchone()[0]
+            # Consume the sale total BEFORE customer_balance executes another query.
+            if customer_balance(cid, cur) < sale_total:
+                raise RuleError('Cannot void this sale because recorded payments would exceed remaining purchases. Reconcile payments first.')
+        # Lock products in the same order as checkout/restocking. Read costs only
+        # after locking, since delivery corrections may have changed sale costs.
+        cur.execute('SELECT product_id FROM sale_item WHERE sale_id=%s ORDER BY product_id', (sale_id,))
+        product_ids = [r[0] for r in cur.fetchall()]
+        if not product_ids:
+            raise RuleError('Cannot void a sale with no items.')
+        for pid in product_ids:
+            cur.execute('SELECT product_id FROM product WHERE product_id=%s FOR UPDATE', (pid,))
+            if not cur.fetchone():
+                raise RuleError('Sale product not found.')
+        cur.execute('SELECT product_id,quantity,unit_cost_at_sale FROM sale_item WHERE sale_id=%s ORDER BY product_id', (sale_id,))
+        for pid, q, c in cur.fetchall():
+            cur.execute('UPDATE product SET average_cost=(stock*average_cost+%s*%s)/(stock+%s),stock=stock+%s WHERE product_id=%s', (q,c,q,q,pid))
+        cur.execute('UPDATE sale SET voided_at=clock_timestamp(),voided_by=%s WHERE sale_id=%s', (user_id,sale_id))
 
 def correct_delivery(user_id,delivery_id,product_id,new_qty,new_cost,reason):
     """Replay inventory events using latest correction; original delivery stays intact."""
