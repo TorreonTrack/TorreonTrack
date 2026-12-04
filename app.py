@@ -583,16 +583,33 @@ def main():
             except Exception as e: st.error(friendly_error(e))
 
     elif page == "Sales History":
-        sales = load_df("""SELECT s.sale_id AS "Sale #", s.sale_datetime AS "Date", s.payment_type AS "Method", c.display_name AS "Customer", SUM(si.quantity*si.unit_price) AS "Total", s.voided_at AS "Voided at", u.username AS "Voided by" FROM sale s JOIN sale_item si USING(sale_id) LEFT JOIN customer c USING(customer_id) LEFT JOIN app_user u ON u.user_id=s.voided_by GROUP BY s.sale_id,c.display_name,u.username ORDER BY s.sale_id DESC""")
-        show_table(sales, hide_index=True)
-        if not sales.empty:
-            ids = sales.loc[sales["Voided at"].isna(),"Sale #"].tolist()
-            if ids:
-                sid=st.selectbox("Sale to void",ids)
-                if st.checkbox("Confirm void and return stock") and st.button("Void sale"):
+        if not is_manager():
+            st.error("Only Owners and Managers can void sales.")
+            st.stop()
+        if st.session_state.pop("sale_voided_notice", None):
+            st.success("Sale voided successfully. Stock and applicable customer balance have been updated.")
+        sales = load_df("""SELECT s.sale_id AS "Sale #", s.sale_datetime AS "Date", s.payment_type AS "Method", c.display_name AS "Customer", SUM(si.quantity*si.unit_price) AS "Total", CASE WHEN s.voided_at IS NULL THEN 'Completed' ELSE 'Voided' END AS "Status", s.voided_at AS "Voided at", u.username AS "Voided by" FROM sale s JOIN sale_item si USING(sale_id) LEFT JOIN customer c USING(customer_id) LEFT JOIN app_user u ON u.user_id=s.voided_by GROUP BY s.sale_id,c.display_name,u.username ORDER BY s.sale_id DESC""")
+        show_table(sales, hide_index=True, use_container_width=True)
+        if sales.empty:
+            st.info("No sales recorded yet.")
+        else:
+            eligible = sales.loc[sales["Status"] == "Completed"]
+            labels = {int(r["Sale #"]): f"#{r['Sale #']} | {r['Method']} | {r['Customer'] or 'Walk-in'} | {money(r['Total'])}" for _, r in eligible.iterrows()}
+            if labels:
+                sid = st.selectbox("Sale to void", list(labels), format_func=labels.get)
+                items = load_df('SELECT p.product_name AS "Product", si.quantity AS "Quantity", si.unit_price AS "Sell price" FROM sale_item si JOIN product p USING(product_id) WHERE si.sale_id=%s', (sid,))
+                show_table(items, hide_index=True, use_container_width=True)
+                st.warning("Voiding returns stock and removes the sale from sales totals and customer debt. The original transaction remains in history. Cash refunds are handled outside the system.")
+                confirmed = st.checkbox(f"Confirm void of sale #{sid}", key=f"confirm_sale_void_{sid}")
+                if st.button("Void sale", key=f"void_sale_{sid}", disabled=not confirmed):
                     try:
-                        void_sale(user['user_id'],sid); st.rerun()
-                    except Exception as e: st.error(friendly_error(e))
+                        void_sale(user['user_id'], sid)
+                        st.session_state.sale_voided_notice = True
+                        st.rerun()
+                    except Exception as e:
+                        st.error(friendly_error(e))
+            else:
+                st.info("All recorded sales are already voided.")
 
     st.divider()
     st.caption("TorreonTrack | Local store application")
