@@ -2,7 +2,20 @@
 
 A Streamlit and PostgreSQL application for Torreon Store sales, stock, customer tabs and merchandise reports. Device charging, e-load, GCash, payroll, online orders and barcode scanning are outside scope.
 
-Current project paper: [TorreonTrack research paper](https://docs.google.com/document/d/1zb5MbtQXzgnmJRvyOGjjS0NTiXObUJy62A-KOvrBwwI/edit?usp=sharing).
+## Group and paper
+
+Members are listed as named in the November 2026 research paper. The following work assignments are proposed for group confirmation; they are not claims of completed individual contributions. Quian Q. Patrimonio is identified as the interviewer in the paper's appendix (page 18).
+
+| Member | Assigned role | Assigned responsibilities |
+|---|---|---|
+| Patrimonio, Quian Q. | Project Lead, Lead Researcher, Database and Backend Developer | Research paper writing and revisions, client interview, requirements analysis, project coordination, business rules, system architecture, ER diagrams, database design, PostgreSQL schema, backend transactions, authentication, security and system integration. |
+| Centural, Venisse Ariane | Research and Documentation Assistant | Proofreading, document formatting, README maintenance and supporting research documentation. |
+| Abenio, Breah Ellouis R. | Assistant Backend Developer | Sales and payment validation, stock corrections and transaction error handling. |
+| Laraga, Clark Jhon | Frontend Developer | Streamlit layout, navigation, forms, role-specific views and display formatting. |
+| Gala, Trisha Marie | Quality Assurance and Testing | Acceptance testing, regression checks, demo data and demonstration preparation. |
+
+Current project paper: [TorreonTrack research paper](https://docs.google.com/document/d/1zb5MbtQXzgnmJRvyOGjjS0NTiXObUJy62A-KOvrBwwI/edit?usp=sharing). 
+
 ## Access rules — proposed Table 2 wording
 
 | Function | Owner | Manager | Cashier |
@@ -15,7 +28,7 @@ Current project paper: [TorreonTrack research paper](https://docs.google.com/doc
 | Create Manager accounts, deactivate non-Owner accounts | Yes | No | No |
 | Change own password | Yes | Yes | Yes |
 
-Cashier-created customers start with zero approved limit. 
+Cashier-created customers start with zero approved limit. Update the actual paper's Table 2 to match this proposal; the supplied PDF (page 8) still permits Managers to create Manager accounts and describes manual database deactivation. Update these statements to match the revised application.
 
 ## Setup
 
