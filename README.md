@@ -49,6 +49,18 @@ streamlit run app.py
 
 Alternatively run `schema.sql` in pgAdmin Query Tool on the selected database. The app opens at http://localhost:8501. The Owner chooses a permanent password of at least eight characters.
 
+## Quick defense setup — shared demo logins
+
+On each laptop, create an empty local PostgreSQL database (for example `torreontrack_demo`), set `DB_NAME` and the local PostgreSQL password in `.env`, and execute **schema_demo.sql** in pgAdmin instead of schema.sql. This creates the schema and all three demo accounts automatically, without running setup_admin.py. If the demo schema already exists but has no accounts, execute demo_accounts.sql instead. Neither script overwrites existing accounts or resets passwords. Use the existing account if the database already has users.
+
+| Role | Username | Demo password |
+|---|---|---|
+| Owner | owner | Owner@123 |
+| Manager | manager | Manager@123 |
+| Cashier | cashier | Cashier@123 |
+
+After installing dependencies, optionally run `python seed_demo.py` to populate empty business tables, then `python -m streamlit run app.py`. Demo accounts use the same salted PBKDF2 password format as normal accounts. These publicly known passwords are for a local, isolated demonstration only; do not use them with real store data or expose the demo application to the network. For real deployment use schema.sql and setup_admin.py with a unique private password. Each device has its own database unless explicitly connected to a shared database; demo records do not synchronize automatically.
+
 ## Upgrade an existing database
 
 Back up the database first, stop all app instances, then run `psql -U postgres -d torreontrack -v ON_ERROR_STOP=1 -f migration.sql` (or execute the file in pgAdmin). Do not drop tables. If case-insensitive duplicate categories already exist, the migration rolls back: review them, reassign product references to the chosen canonical category and remove duplicates before retrying. Existing accounts are required to change their passwords once. Existing products with fractional stock, reorder levels or historical transactions are classified as Measure; review this classification in Products & Stock. Existing timestamps are timezone-naive; verify whether old records were stored in UTC or Manila before changing them. New sessions use Asia/Manila; no automatic historical timestamp conversion is performed.
@@ -75,6 +87,8 @@ Use a separate empty demo database, configure `.env`, run schema and Owner setup
 | `schema.sql` | Fresh database schema, including the new tables and columns. |
 | `migration.sql` | Upgrade an existing database without deleting transaction history. |
 | `setup_admin.py` | Create the initial Owner account. |
+| `schema_demo.sql` | Create a fresh demonstration schema and three predefined accounts. |
+| `demo_accounts.sql` | Add demo accounts to an initialized, account-empty demo database. |
 | `seed_demo.py` | Generate sample demo business records. |
 | `requirements.txt` | Python dependencies. |
 | `.env.example` | Example local database configuration. |
